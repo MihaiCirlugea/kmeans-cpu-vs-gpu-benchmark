@@ -19,6 +19,9 @@
 
 ## Results (seconds, lower is better)
 
+> These are the **original** measurements, taken with the first version of `benchmark_cpu.py`. The script has since been
+> rewritten (1 thread vs. all threads, warm-up, repeated runs); the table will be replaced after a new run.
+
 | Dataset | CPU "sequential" | CPU "parallel" | GPU (cuML) |
 |---------|-----------------:|---------------:|-----------:|
 | 100k    | 1.67 | 0.03 | 1.09 |
@@ -34,13 +37,11 @@ workload is too small and too low-dimensional for a GPU to really shine, which i
 
 These are things I know are wrong or incomplete in the current state:
 
-1. **The "parallel" CPU run is not really different from the "sequential" one.** scikit-learn's `KMeans` already
-   uses multi-threading internally (OpenMP). Wrapping `fit` in `joblib.parallel_config(backend='loky', n_jobs=-1)`
-   does not change that. The differences in the table (e.g. 1.67 s vs 0.03 s at 100k) come from cold start /
-   run order, not from parallelism.
-2. **Cold-start effects are not controlled.** The first run in each setup includes library initialisation,
-   thread-pool creation and (on GPU) CUDA/cuML context set-up. `benchmark_cpu.py` has a warm-up, but only for the CPU,
-   and the GPU notebook has none. Each measurement is a **single run** (no repetitions, no mean/std).
+1. **The "parallel" column above is not really parallel vs. sequential.** scikit-learn's `KMeans` already uses all
+   cores through OpenMP, so both columns ran the same way. The differences come from cold start and run order.
+   *Fixed in the script:* it now limits the thread count with `threadpoolctl`, so 1 thread is really 1 thread.
+2. **The numbers above are single runs.** *Fixed on the CPU side:* `benchmark_cpu.py` warms up, repeats each
+   measurement and reports mean and standard deviation. The GPU notebook still needs the same treatment.
 3. **Mixed hardware.** The CPU numbers were measured locally (Ryzen 5 3600, see `docs/`), while the GPU numbers come
    from a Google Colab **T4** (the notebook metadata says so). The comparison is therefore not apples-to-apples.
    The earlier report mentions an RTX 2060, which is not the GPU used in the notebook.
@@ -52,17 +53,22 @@ These are things I know are wrong or incomplete in the current state:
    (inertia / centroids / adjusted Rand index).
 7. **`legacy/test_gpu.py` is mislabeled.** It uses `sklearnex` (Intel's scikit-learn extension), which is a CPU
    optimisation and not an NVIDIA GPU path.
-8. Some scripts print messages in Romanian and a comment in `generare_date.py` references a course slide ("S12").
+8. **The dataset is too easy.** With 4 well-separated clusters, K-Means converges in about 2 iterations, so a large part
+   of the time goes to initialisation instead of the algorithm being compared.
+9. The data scripts print messages in Romanian.
 
 ## Roadmap
 
-- [ ] Repeat each measurement N times and report mean ± std (with a warm-up on every backend).
+- [x] CPU: warm-up, repeated runs, mean ± std.
+- [ ] GPU: the same in the notebook.
 - [ ] Run CPU and GPU on the same machine; report hardware and library versions.
-- [ ] Make CPU scaling honest: control thread count (`OMP_NUM_THREADS` / `threadpoolctl`) to measure 1 vs. N threads.
+- [x] Control the CPU thread count with `threadpoolctl` to measure 1 vs. N threads.
+- [ ] Re-run everything and replace the results table.
 - [ ] Add higher-dimensional data (e.g. 32–128 features) and a larger `k`, where a GPU should help more.
 - [ ] Write a small custom CUDA kernel (Numba CUDA or CuPy) for the assignment step and compare it with cuML.
 - [ ] Verify clustering quality across implementations.
-- [ ] Store raw timings in a CSV and generate the chart from it.
+- [x] Store raw CPU timings in a CSV.
+- [ ] Generate the chart from the CSV.
 
 ## How to run
 
@@ -77,7 +83,8 @@ python vizualizare.py        # optional: scatter plot of the 100k dataset
 ### 2. CPU benchmark
 
 ```bash
-python benchmark_cpu.py
+python benchmark_cpu.py                                # all three datasets, 5 runs each
+python benchmark_cpu.py date_100k.csv --repeats 10     # or pick your own
 ```
 
 ### 3. GPU benchmark

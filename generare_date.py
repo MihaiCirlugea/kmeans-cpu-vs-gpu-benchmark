@@ -12,7 +12,7 @@ def genereaza_set_date(n_samples, filename):
     dimensiune = os.path.getsize(filename) / (1024 * 1024)
     print(f" Salvat: {filename} ({dimensiune:.2f} MB)")
 
-# Generăm cele 3 praguri pentru testul de scalabilitate de la S12
+# Generăm cele 3 praguri pentru testul de scalabilitate
 genereaza_set_date(100000, 'date_100k.csv')
 genereaza_set_date(1000000, 'date_1m.csv')
 genereaza_set_date(5000000, 'date_5m.csv')
